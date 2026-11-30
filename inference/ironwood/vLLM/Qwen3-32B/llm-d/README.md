@@ -16,6 +16,7 @@ balancing token load across replicas.
 | Accelerator | TPU7x (Ironwood), 2 single-host `2x2x1` slices (4 chips each) |
 | Model server | vLLM (`docker.io/vllm/vllm-tpu:v0.29.0`), 2 replicas, `--tensor-parallel-size=8` |
 | Router | llm-d router chart `v0.10.0`, optimized-baseline EndpointPicker config |
+| Inference Extension CRDs | `v1.5.0` |
 | llm-d guide revision | [`77f18fe`](https://github.com/llm-d/llm-d/tree/77f18fe4f179ada1844d95ea1d4cb355a45b55b1) |
 
 All manifests and values files come from the llm-d repository at the pinned
@@ -108,6 +109,10 @@ export MODEL=Qwen/Qwen3-32B
 export MONITORING_VALUES=
 export CURL_TEST_IMAGE=curlimages/curl:8.6.0
 export HF_TOKEN=<YOUR_HF_TOKEN>
+# env.sh defaults GAIE_VERSION to `latest` and derives GAIE_URL from it when
+# sourced; pin the Inference Extension CRDs to the release this llm-d revision
+# installs (docs/infrastructure/gateway/install-crds.md).
+export GAIE_VERSION=v1.5.0
 
 source ${REPO_ROOT}/guides/env.sh
 
