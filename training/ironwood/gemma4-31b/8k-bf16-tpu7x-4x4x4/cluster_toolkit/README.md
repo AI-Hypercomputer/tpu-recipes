@@ -218,9 +218,9 @@ process.
 
 The following software versions are used:
 
--   Libtpu version: 0.0.46
--   Jax version: 0.11.2.dev20260818
--   Maxtext version: 6762cbb
+-   Libtpu version: 0.0.54
+-   Jax version: 0.12.2.dev20261203
+-   Maxtext version: 0c5752f
 -   Python: 3.12
 -   Cluster Toolkit: 1.104.0
 
@@ -242,13 +242,13 @@ if [[ "$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_i
 # Clone MaxText Repository and Checkout Recipe Branch
 git clone https://github.com/AI-Hypercomputer/maxtext.git
 cd maxtext
-git checkout 6762cbb
+git checkout 0c5752f
 
 # Build and upload the docker image
 bash src/dependencies/scripts/docker_build_dependency_image.sh \
   MODE=nightly \
-  JAX_VERSION=0.11.2.dev20260818 \
-  LIBTPU_VERSION=0.0.46
+  JAX_VERSION=0.12.2.dev20261203 \
+  LIBTPU_VERSION=0.0.54
 bash src/dependencies/scripts/docker_upload_runner.sh CLOUD_IMAGE_NAME=${CLOUD_IMAGE_NAME}
 
 # Deactivate the virtual environment
