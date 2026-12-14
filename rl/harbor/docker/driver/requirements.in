@@ -1,0 +1,24 @@
+# Top-level PyPI requirements of the prebuilt driver image (Dockerfile in this
+# directory). requirements.lock pins these and all their dependencies with
+# hashes; regenerate it with the command in its header after editing this file.
+#
+# Harbor; keep in lockstep with HARBOR_REQUIREMENT in
+# harbor_env/harbor/eval_jobset.py.
+harbor[gke]==0.24.0
+# Host-side harnesses run by harbor_env.harnesses adapters.
+mini-swe-agent==2.4.6
+# Dependencies of the two agent-sandbox packages, which are not on PyPI: the
+# Dockerfile builds them as wheels from AGENT_SANDBOX_COMMIT and installs them
+# with --no-deps (see their pyproject.toml at that commit).
+kubernetes!=36.0.0
+prometheus-client
+pydantic>=2
+requests
+urllib3
+# harbor_env's own dependencies (pyproject.toml).
+pyyaml>=6.0
+# fsspec's GCS backend, for `eval_jobset --dataset-uri gs://...` snapshots
+# (harbor_env.harbor.datasets). fsspec itself comes in through Harbor. Newer
+# gcsfs releases need a newer fsspec than Harbor's datasets 5.1.0 allows, and
+# resolving them downgrades datasets to 2.14.
+gcsfs==2026.8.2

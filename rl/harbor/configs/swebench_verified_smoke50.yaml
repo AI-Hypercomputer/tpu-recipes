@@ -1,0 +1,107 @@
+# Harbor JobConfig: 50-task SWE-bench Verified smoke for harbor_env backends.
+#
+# Tasks: a fixed, repo-stratified sample of swebench-verified@1.0 (at least one
+# task per repository, the rest in proportion to repository size, seed 0),
+# drawn only from tasks Oracle can pass, so Oracle should score 50/50 and Nop
+# 0/50 on a working backend.
+#
+# exclude_task_names lists the 20 tasks whose reference solution (Harbor's
+# Oracle agent) does not score 1.0. Harbor applies task_names first, so here
+# it is a record plus a guard (tests/test_job_configs.py checks it never
+# overlaps task_names); copy it into any config that selects tasks without an
+# explicit task_names list (e.g. a full-dataset run).
+#
+# Cluster settings are not part of this file; pass them with --ek:
+#   harbor run -c swebench_verified_smoke50.yaml -a oracle \
+#     --ek cluster_name=CLUSTER --ek region=REGION --ek project_id=PROJECT \
+#     --ek registry_location=REGION --ek registry_name=REPO \
+#     --ek namespace=SANDBOX_NAMESPACE --ek run_id=RUN_ID
+# No job_name: Harbor then names each run's job directory by its start time,
+# so a second local run never resumes or collides with the first.
+# For warm pools, build the images first with
+#   python -m harbor_env.harbor.prewarm -p DOWNLOADED_DATASET_DIR \
+#     --job-config swebench_verified_smoke50.yaml --out manifest.json --ek ...
+# and add --ek task_manifest=manifest.json (or use harbor_env.harbor.eval_jobset
+# --job-config ... --manifest manifest.json).
+n_concurrent_trials: 16
+agents:
+  - name: oracle
+environment:
+  import_path: harbor_env.harbor.agent_sandbox_env:AgentSandboxEnvironment
+datasets:
+  - name: swebench-verified
+    version: "1.0"
+    task_names:
+      - astropy__astropy-13033
+      - astropy__astropy-14508
+      - astropy__astropy-14539
+      - django__django-11400
+      - django__django-11740
+      - django__django-12276
+      - django__django-12774
+      - django__django-13033
+      - django__django-13128
+      - django__django-13417
+      - django__django-13786
+      - django__django-14155
+      - django__django-14238
+      - django__django-14373
+      - django__django-14376
+      - django__django-14915
+      - django__django-15161
+      - django__django-16100
+      - django__django-16263
+      - django__django-16454
+      - django__django-16612
+      - django__django-9296
+      - matplotlib__matplotlib-22719
+      - matplotlib__matplotlib-23299
+      - matplotlib__matplotlib-24570
+      - matplotlib__matplotlib-24870
+      - mwaskom__seaborn-3069
+      - pallets__flask-5014
+      - psf__requests-6028
+      - pydata__xarray-3305
+      - pydata__xarray-4695
+      - pydata__xarray-6938
+      - pylint-dev__pylint-6903
+      - pylint-dev__pylint-7080
+      - pytest-dev__pytest-5809
+      - pytest-dev__pytest-7982
+      - scikit-learn__scikit-learn-13779
+      - scikit-learn__scikit-learn-14053
+      - scikit-learn__scikit-learn-25973
+      - sphinx-doc__sphinx-10614
+      - sphinx-doc__sphinx-8056
+      - sphinx-doc__sphinx-9591
+      - sphinx-doc__sphinx-9658
+      - sympy__sympy-11618
+      - sympy__sympy-12096
+      - sympy__sympy-13647
+      - sympy__sympy-16766
+      - sympy__sympy-18763
+      - sympy__sympy-20438
+      - sympy__sympy-22914
+    exclude_task_names:
+      # Sources: SWE-bench validation failures and Harbor
+      # adapters/swebench/README.md "Known Issues".
+      - astropy__astropy-7606  # SWE-bench issue #484
+      - astropy__astropy-8707  # SWE-bench issue #484
+      - astropy__astropy-8872  # SWE-bench issue #484
+      - django__django-10097  # fails SWE-bench validation, cause unknown
+      - django__django-7530  # fails SWE-bench validation, cause unknown
+      - matplotlib__matplotlib-20488  # tests need live network services
+      - psf__requests-1724  # tests need live network services
+      - psf__requests-1766  # tests need live network services
+      - psf__requests-1921  # tests need live network services
+      - psf__requests-2317  # tests need live network services
+      - psf__requests-2931  # tests need live network services
+      - psf__requests-5414  # tests need live network services
+      - pylint-dev__pylint-4661  # fails SWE-bench validation, cause unknown
+      - scikit-learn__scikit-learn-14710  # grading times out on one CPU
+      - sphinx-doc__sphinx-10435  # tests need live network services
+      - sphinx-doc__sphinx-7985  # tests need live network services
+      - sphinx-doc__sphinx-8269  # tests need live network services
+      - sphinx-doc__sphinx-8475  # tests need live network services
+      - sphinx-doc__sphinx-8595  # SWE-bench harness bug
+      - sphinx-doc__sphinx-9711  # SWE-bench harness bug
