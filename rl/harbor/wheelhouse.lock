@@ -1,0 +1,30 @@
+# Pinned 3P runtime wheel lockfile for rl/harbor (harbor-env).
+#
+# Lockstep metadata with //third_party/py/harbor/METADATA:
+#   harbor_metadata_git_commit = b53b8134e1241686dca7759af188f987ecc48e8b
+#   harbor_metadata_pypi_version = 0.24.0
+#
+# Verified 1:1 upstream commit parity:
+#   https://github.com/harbor-framework/harbor tag v0.24.0 == commit
+#   b53b8134e1241686dca7759af188f987ecc48e8b (0 commits ahead, 0 behind;
+#   requires-python >= 3.12).
+#
+# Upgrade rule:
+#   Update this file in lockstep whenever //third_party/py/harbor/METADATA is
+#   bumped. If a future METADATA pin lands post-tag (> 0 commits ahead of the
+#   closest PyPI tag), build and hash the wheel from that exact upstream Git
+#   commit rather than pinning an older PyPI release.
+#
+# Container installation modes:
+#   1. Standalone evaluation: install full locked dependencies + the built
+#      harbor-env wheel into an isolated Python >=3.12 `uv venv` and run
+#      `pytest tests`.
+#   2. In-process TPU rollout worker: install the built harbor-env wheel,
+#      `harbor==0.24.0`, and minimal missing leaf wheels with
+#      `uv pip install --no-deps` so trainer/inference packages (`jax`,
+#      `tunix`, `vllm`) remain unmodified, gated pre-launch by:
+#      `python3 -c "import kubernetes, harbor_env, harbor.environments.gke, harbor.models.task.config, harbor.verifier.verifier; assert harbor.environments.gke._HAS_KUBERNETES"`
+#      plus `pytest environments/tests` and a pre/post `uv pip list --format=json` diff.
+
+harbor==0.24.0 \
+    --hash=sha256:23b7ba616a3aae4eff561ced5e2c51c7186f2981e53a770dea9c689d3969877c
