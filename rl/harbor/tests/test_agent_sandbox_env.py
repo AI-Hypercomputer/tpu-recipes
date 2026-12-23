@@ -3889,6 +3889,51 @@ class ShellWrapperTest(unittest.TestCase):
       self.assertFalse(existing.is_symlink())
       self.assertEqual(marker.read_text(), "keep\n")
 
+  def test_shell_command_quotes_cwd_and_validates_env_keys(self):
+    env = agent_sandbox_env.AgentSandboxEnvironment.__new__(
+        agent_sandbox_env.AgentSandboxEnvironment
+    )
+    env.task_env_config = mock.Mock(workdir="/default dir")
+    cmd = env._shell_command(
+        "echo hi", cwd="/my dir; id", env={"FOO_1": "a b"}, user=None
+    )
+    self.assertIn("cd -- '/my dir; id'", cmd)
+    self.assertIn("FOO_1='a b'", cmd)
+
+    for bad_key in ("BAD=KEY", "FOO\n"):
+      with self.assertRaisesRegex(ValueError, "Invalid environment variable"):
+        env._shell_command("echo hi", cwd=None, env={bad_key: "1"}, user=None)
+
+    for bad_user in ("", "-"):
+      with self.assertRaisesRegex(ValueError, "Invalid user"):
+        env._shell_command("echo hi", cwd=None, env=None, user=bad_user)
+
+  def test_shell_command_numeric_user_fails_closed_without_getent(self):
+    env = agent_sandbox_env.AgentSandboxEnvironment.__new__(
+        agent_sandbox_env.AgentSandboxEnvironment
+    )
+    env.task_env_config = mock.Mock(workdir=None)
+    cmd = env._shell_command("id", cwd=None, env=None, user=1000)
+    self.assertIn('__target_user="$(getent passwd 1000', cmd)
+    self.assertIn('if [ -z "$__target_user" ]; then', cmd)
+    self.assertIn('su "$__target_user" -s /bin/bash -c', cmd)
+
+    with tempfile.TemporaryDirectory() as tmp:
+      bin_dir = pathlib.Path(tmp)
+      (bin_dir / "id").write_text("#!/bin/sh\necho 0\n")
+      (bin_dir / "id").chmod(0o755)
+      (bin_dir / "getent").write_text("#!/bin/sh\nexit 2\n")
+      (bin_dir / "getent").chmod(0o755)
+      proc = subprocess.run(
+          ["sh", "-c", cmd],
+          env={"PATH": f"{bin_dir}:/bin:/usr/bin"},
+          capture_output=True,
+          text=True,
+          check=False,
+      )
+      self.assertNotEqual(proc.returncode, 0)
+      self.assertIn("unknown uid 1000", proc.stderr)
+
 
 if __name__ == "__main__":
   unittest.main()
