@@ -62,6 +62,7 @@ import contextlib
 import json
 import logging
 import pathlib
+import shlex
 import time
 from typing import Any
 import uuid
@@ -108,9 +109,7 @@ STOP_PROCESSES_COMMAND = "\n".join([
 ])
 
 
-# `save_final_diff`: where the diff is written in the sandbox, and the files
-# kept in `<trial_dir>/agent/`.
-_SANDBOX_FINAL_DIFF = "/tmp/trellis_final.diff"
+# `save_final_diff`: files kept in `<trial_dir>/agent/`.
 FINAL_DIFF_FILE = "final.diff"
 FINAL_DIFF_INFO_FILE = "final_diff.json"
 _GIT = "git -c safe.directory='*'"
@@ -170,17 +169,19 @@ def final_diff_command(repo: str, base_tree: str, out: str) -> str:
   git = f"{_GIT} -c core.quotepath=off"
   return "\n".join([
       "set -eu",
-      f"cd '{repo}'",
+      f"cd -- {shlex.quote(repo)}",
       *_snapshot_index_lines(git),
-      f'GIT_INDEX_FILE="$index" {git} diff --cached --binary {base_tree}'
-      f" > '{out}'",
+      f'GIT_INDEX_FILE="$index" {git} diff --cached --binary'
+      f" {shlex.quote(base_tree)} > {shlex.quote(out)}",
   ])
 
 
 def lock_verifier_dir_command(verifier_dir: str, user: str | int | None) -> str:
   """Shell command (run as root) giving `verifier_dir` only to the grader."""
   owner = "0:0" if user is None else str(user)
-  return f"chown -- '{owner}' '{verifier_dir}' && chmod 700 '{verifier_dir}'"
+  q_owner = shlex.quote(owner)
+  q_dir = shlex.quote(verifier_dir)
+  return f"chown -- {q_owner} {q_dir} && chmod 700 {q_dir}"
 
 
 def prepare_sandbox_command(paths: EnvironmentPaths) -> str:
@@ -202,7 +203,7 @@ def prepare_sandbox_command(paths: EnvironmentPaths) -> str:
       "set -eu",
       f"rm -rf -- '{paths.tests_dir}' '{paths.solution_dir}'",
       f"mkdir -p {open_dirs} {verifier_dir}",
-      f"chmod 777 {open_dirs}",
+      f"chmod a=rwx {open_dirs}",
       f"find {verifier_dir} -mindepth 1 -delete",
       f"chown 0:0 {verifier_dir}",
       f"chmod 700 {verifier_dir}",
@@ -624,23 +625,32 @@ class HarborSandboxEnv:
   async def _write_final_diff(self, repo: str, base: str, tree: str) -> None:
     """Saves the agent's changes since `tree`; failures only lose the diff."""
     agent_dir = self.trial_paths.agent_dir
+    remote_diff: str | None = None
     try:
+      remote_diff = await self._exec_as_root(
+          "mktemp", what="create final diff temp file"
+      )
+      if not remote_diff:
+        raise RuntimeError("mktemp returned empty path")
       await self._exec_as_root(
-          final_diff_command(repo, tree, _SANDBOX_FINAL_DIFF),
+          final_diff_command(repo, tree, remote_diff),
           what="save final diff",
       )
       # A download, not exec output: that is capped and stripped.
       await self.environment.download_file(
-          _SANDBOX_FINAL_DIFF, agent_dir / FINAL_DIFF_FILE
-      )
-      await self._exec_as_root(
-          f"rm -f '{_SANDBOX_FINAL_DIFF}'", what="remove final diff"
+          remote_diff, agent_dir / FINAL_DIFF_FILE
       )
     except Exception as e:  # pylint: disable=broad-exception-caught
       self._logger.warning(
           "%s: saving the final diff failed: %s", self.task.short_name, e
       )
       return
+    finally:
+      if remote_diff:
+        with contextlib.suppress(Exception):
+          await self._exec_as_root(
+              f"rm -f {shlex.quote(remote_diff)}", what="remove final diff"
+          )
     size = (agent_dir / FINAL_DIFF_FILE).stat().st_size
     (agent_dir / FINAL_DIFF_INFO_FILE).write_text(
         json.dumps(

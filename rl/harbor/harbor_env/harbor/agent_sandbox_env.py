@@ -76,6 +76,7 @@ _EXEC_HEADROOM_SEC = 15
 # Exit codes of a command stopped by `timeout`: GNU timeout after SIGTERM
 # (124), BusyBox timeout after SIGTERM (143), or either after SIGKILL (137).
 _TIMEOUT_EXIT_CODES = frozenset({124, 137, 143})
+_ENV_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _DEFAULT_MAX_EXEC_OUTPUT_BYTES = 16 << 20
 # Exec arguments travel URL-encoded in the stream's handshake request, which
 # the API server rejects above its header size limit (HTTP 431, seen for long
@@ -1519,27 +1520,39 @@ class AgentSandboxEnvironment(gke.GKEEnvironment):
     else:
       full_command = f"bash -c {shlex.quote(command)}"
     for key, value in (env or {}).items():
+      if not _ENV_KEY_RE.fullmatch(key):
+        raise ValueError(f"Invalid environment variable name: {key!r}")
       full_command = f"{key}={shlex.quote(value)} {full_command}"
     effective_cwd = cwd or self.task_env_config.workdir
     if effective_cwd:
-      full_command = f"cd {effective_cwd} && {full_command}"
+      full_command = f"cd -- {shlex.quote(effective_cwd)} && {full_command}"
     if timeout_sec is not None:
       full_command = _with_timeout(full_command, timeout_sec)
     if user is not None:
       # Run directly when the session already is that user: `su` may be
       # missing, or fail without a PAM setup, in minimal images. If `id`
       # fails, both sides are empty, so fall back to `su` (fail closed).
+      quoted = shlex.quote(full_command)
       if isinstance(user, int):
-        user_arg = f"$(getent passwd {user} | cut -d: -f1)"
+        if isinstance(user, bool) or user < 0:
+          raise ValueError(f"Invalid user id: {user!r}")
         target_uid = str(user)
+        su_branch = (
+            f'__target_user="$(getent passwd {user} 2>/dev/null | cut -d: -f1)";'
+            ' if [ -z "$__target_user" ]; then'
+            f' echo "unknown uid {user}" >&2; exit 1;'
+            f' else su "$__target_user" -s /bin/bash -c {quoted}; fi'
+        )
       else:
+        if not user or user.startswith("-"):
+          raise ValueError(f"Invalid user: {user!r}")
         user_arg = shlex.quote(user)
         target_uid = f"$(id -u {user_arg} 2>/dev/null)"
-      quoted = shlex.quote(full_command)
+        su_branch = f"su {user_arg} -s /bin/bash -c {quoted}"
       full_command = (
           f'__uid="$(id -u 2>/dev/null)"; __target="{target_uid}";'
           ' if [ -n "$__uid" ] && [ "$__uid" = "$__target" ]; then'
-          f" sh -c {quoted}; else su {user_arg} -s /bin/bash -c {quoted}; fi"
+          f" sh -c {quoted}; else {su_branch}; fi"
       )
     return full_command
 

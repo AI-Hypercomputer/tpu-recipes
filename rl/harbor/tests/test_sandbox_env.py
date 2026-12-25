@@ -380,7 +380,10 @@ class HarborSandboxEnvTest(unittest.IsolatedAsyncioTestCase):
     self.environment.exec_results["rev-parse --show-toplevel"] = ExecResult(
         return_code=0, stdout="/testbed\nabc123\ntree456\n", stderr=""
     )
-    self.environment.downloads["/tmp/trellis_final.diff"] = "diff --git a\n"
+    self.environment.exec_results["mktemp"] = ExecResult(
+        return_code=0, stdout="/tmp/tmp.abc123\n", stderr=""
+    )
+    self.environment.downloads["/tmp/tmp.abc123"] = "diff --git a\n"
     env = self.make(save_final_diff=True)
     await env.reset()
     await env.verify()
@@ -389,8 +392,11 @@ class HarborSandboxEnvTest(unittest.IsolatedAsyncioTestCase):
     diff_cmd = next(
         c for c, _, _ in self.exec_commands() if "diff --cached" in c
     )
-    self.assertIn("cd '/testbed'", diff_cmd)
-    self.assertIn("--binary tree456 > '/tmp/trellis_final.diff'", diff_cmd)
+    self.assertIn("cd -- /testbed", diff_cmd)
+    self.assertIn("--binary tree456 > /tmp/tmp.abc123", diff_cmd)
+    self.assertTrue(
+        any(c == "rm -f /tmp/tmp.abc123" for c, _, _ in self.exec_commands())
+    )
     agent_dir = env.trial_paths.agent_dir
     self.assertEqual(
         (agent_dir / sandbox_env.FINAL_DIFF_FILE).read_text(), "diff --git a\n"
@@ -437,11 +443,17 @@ class HarborSandboxEnvTest(unittest.IsolatedAsyncioTestCase):
     self.environment.exec_results["diff --cached"] = ExecResult(
         return_code=1, stdout="", stderr="disk full"
     )
+    self.environment.exec_results["mktemp"] = ExecResult(
+        return_code=0, stdout="/tmp/tmp.abc123\n", stderr=""
+    )
     env = self.make(save_final_diff=True)
     await env.reset()
     with self.assertLogs(level="WARNING") as logs:
       result = await env.verify()
     self.assertIn("disk full", "\n".join(logs.output))
+    self.assertTrue(
+        any(c == "rm -f /tmp/tmp.abc123" for c, _, _ in self.exec_commands())
+    )
     self.assertEqual(result.reward, 1.0)
     self.assertFalse(
         (env.trial_paths.agent_dir / sandbox_env.FINAL_DIFF_FILE).exists()
@@ -474,13 +486,13 @@ class HarborSandboxEnvTest(unittest.IsolatedAsyncioTestCase):
         ["empty_dirs", "empty_dirs", "exec", "verify"],
     )
     lock = self.exec_commands()[-1]
-    # Never world-writable: emptied without chmod 777, then only the grader's.
+    # Never world-writable: emptied with chmod=False, then only the grader's.
     wipes = [c[1] for c in self.environment.calls if c[0] == "empty_dirs"]
     self.assertEqual(wipes, [(["/logs/verifier"], False), (["/tests"], False)])
     self.assertEqual(
         lock,
         (
-            "chown -- 'grader' '/logs/verifier' && chmod 700 '/logs/verifier'",
+            "chown -- grader /logs/verifier && chmod 700 /logs/verifier",
             None,
             "root",
         ),
@@ -1006,6 +1018,23 @@ class PrepareSandboxCommandTest(unittest.TestCase):
     for open_dir in ("agent", "artifacts"):
       mode = (root / "logs" / open_dir).stat().st_mode
       self.assertEqual(stat.S_IMODE(mode), 0o777)
+
+  def test_command_builders_quote_shell_metacharacters(self):
+    diff_cmd = sandbox_env.final_diff_command(
+        "/tmp/repo's dir", "tree'id", "/tmp/out'file"
+    )
+    self.assertIn("cd -- '/tmp/repo'\"'\"'s dir'", diff_cmd)
+    self.assertIn("'/tmp/out'\"'\"'file'", diff_cmd)
+    self.assertIn("'tree'\"'\"'id'", diff_cmd)
+
+    lock_cmd = sandbox_env.lock_verifier_dir_command(
+        "/logs/ver's dir", "user'1"
+    )
+    self.assertEqual(
+        lock_cmd,
+        "chown -- 'user'\"'\"'1' '/logs/ver'\"'\"'s dir'"
+        " && chmod 700 '/logs/ver'\"'\"'s dir'",
+    )
 
 
 if __name__ == "__main__":
